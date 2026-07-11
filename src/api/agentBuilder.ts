@@ -1,57 +1,68 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { apiClient } from './client';
-import type { AgentBuilderMessage, AgentBuilderSession, AgentPreview } from './types';
 
-export function useAgentBuilderSession(sessionId: string) {
+export interface Tool {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  is_default: boolean;
+  param_count: number;
+}
+
+export interface CreateAgentPayload {
+  name: string;
+  focus_area: string;
+  category: string;
+  max_turns: number;
+  model: string;
+  tool_names: string[];
+  is_active: boolean;
+}
+
+export interface CreatedAgent {
+  id: string;
+  name: string;
+  focus_area: string;
+  category: string;
+  max_turns: number;
+  model: string;
+  is_active: boolean;
+  tool_names: string[];
+}
+
+export const CATEGORY_OPTIONS = ['finance', 'hr', 'procurement', 'ops', 'research'];
+export const MODEL_OPTIONS = ['claude-sonnet-4-6'];
+
+export function useTools() {
   return useQuery({
-    queryKey: ['agent-builder', 'session', sessionId],
-    queryFn: async () => (await apiClient.get<AgentBuilderSession>(`/agent-builder/sessions/${sessionId}`)).data,
-  });
-}
-
-export function useSendAgentBuilderMessage(sessionId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (text: string) =>
-      (await apiClient.post<AgentBuilderMessage>('/agent-builder/messages', { sessionId, text })).data,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['agent-builder', 'session', sessionId] });
-    },
-  });
-}
-
-export function useToggleSelection(sessionId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (vars: { messageId: string; choiceId: string; selected: boolean }) =>
-      (
-        await apiClient.patch(`/agent-builder/sessions/${sessionId}/selections`, vars)
-      ).data,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['agent-builder', 'session', sessionId] });
-    },
+    queryKey: ['tools'],
+    queryFn: async () => (await apiClient.get<{ tools: Tool[] }>('/api/tools')).data.tools,
   });
 }
 
 export function useCreateAgent() {
   return useMutation({
-    mutationFn: async (sessionId: string) =>
-      (await apiClient.post<AgentPreview>('/agents', { sessionId })).data,
+    mutationFn: async (payload: CreateAgentPayload) =>
+      (await apiClient.post<CreatedAgent>('/api/agents', payload)).data,
   });
 }
 
-export function useAgentPreview(agentId: string | undefined) {
-  return useQuery({
-    queryKey: ['agents', 'preview', agentId],
-    queryFn: async () => (await apiClient.get<AgentPreview>(`/agents/${agentId}/preview`)).data,
-    enabled: !!agentId,
-  });
-}
-
-// Draft preview derived from the in-progress session, before the agent is created.
-export function useSessionPreview(sessionId: string) {
-  return useQuery({
-    queryKey: ['agent-builder', 'session', sessionId, 'preview'],
-    queryFn: async () => (await apiClient.get<AgentPreview>(`/agent-builder/sessions/${sessionId}/preview`)).data,
-  });
+// Optional nice-to-have: turn a plain-English description into a focus-area blurb via
+// the generic chat endpoint. The response shape isn't documented, so this is best-effort —
+// any failure or unexpected shape resolves to null and the caller falls back to manual entry.
+export async function describeAgentFocus(prompt: string): Promise<string | null> {
+  try {
+    const res = await apiClient.post('/api/chat', { message: prompt });
+    const data = res.data as unknown;
+    let text: unknown;
+    if (typeof data === 'string') {
+      text = data;
+    } else if (data && typeof data === 'object') {
+      text = (data as Record<string, unknown>).reply ?? (data as Record<string, unknown>).message;
+    }
+    return typeof text === 'string' && text.trim() ? text.trim() : null;
+  } catch {
+    return null;
+  }
 }

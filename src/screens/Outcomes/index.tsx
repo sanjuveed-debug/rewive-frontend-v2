@@ -1,5 +1,5 @@
 import { useParams } from 'react-router-dom';
-import { useOutcomeReport, useExportOutcome, useShareOutcome } from '../../api/outcomes';
+import { useOutcomeReport, useExportOutcome } from '../../api/outcomes';
 import { useToast } from '../../components/shared/Toast';
 import { Loading, ErrorMessage } from '../../components/shared/StateMessage';
 import { ScoreCards } from './ScoreCards';
@@ -10,7 +10,6 @@ export function OutcomesScreen() {
   const { runId = 'latest' } = useParams();
   const { data, isLoading, isError } = useOutcomeReport(runId);
   const exportReport = useExportOutcome(runId);
-  const share = useShareOutcome(runId);
   const { showToast } = useToast();
 
   if (isLoading) return <section className="screen"><Loading label="Loading outcome report…" /></section>;
@@ -40,7 +39,8 @@ export function OutcomesScreen() {
           </button>
           <button
             className="btn primary"
-            onClick={() => share.mutate(undefined, { onSuccess: (res) => showToast(`Share link copied — view-only, expires in ${res.expiresInDays} days`) })}
+            disabled
+            title="Coming soon"
           >
             Share
           </button>

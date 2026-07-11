@@ -1,7 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppLayout } from './components/layout/AppLayout';
+import { RequireAuth } from './components/layout/RequireAuth';
 import { ToastProvider } from './components/shared/Toast';
+import { LoginScreen } from './screens/Login';
 import { CommandCenterScreen } from './screens/CommandCenter';
 import { CreateAgentScreen } from './screens/CreateAgent';
 import { RunsScreen } from './screens/Runs';
@@ -21,14 +23,17 @@ function App() {
       <ToastProvider>
         <BrowserRouter>
           <Routes>
-            <Route element={<AppLayout />}>
-              <Route index element={<CommandCenterScreen />} />
-              <Route path="create" element={<CreateAgentScreen />} />
-              <Route path="runs" element={<RunsScreen />} />
-              <Route path="decisions" element={<DecisionsScreen />} />
-              <Route path="people" element={<PeopleScreen />} />
-              <Route path="outcomes" element={<Navigate to="/outcomes/latest" replace />} />
-              <Route path="outcomes/:runId" element={<OutcomesScreen />} />
+            <Route path="login" element={<LoginScreen />} />
+            <Route element={<RequireAuth />}>
+              <Route element={<AppLayout />}>
+                <Route index element={<CommandCenterScreen />} />
+                <Route path="create" element={<CreateAgentScreen />} />
+                <Route path="runs" element={<RunsScreen />} />
+                <Route path="decisions" element={<DecisionsScreen />} />
+                <Route path="people" element={<PeopleScreen />} />
+                <Route path="outcomes" element={<Navigate to="/outcomes/latest" replace />} />
+                <Route path="outcomes/:runId" element={<OutcomesScreen />} />
+              </Route>
             </Route>
           </Routes>
         </BrowserRouter>

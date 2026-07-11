@@ -1,112 +1,238 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
-  useAgentBuilderSession,
-  useSendAgentBuilderMessage,
-  useToggleSelection,
+  useTools,
   useCreateAgent,
+  describeAgentFocus,
+  CATEGORY_OPTIONS,
+  MODEL_OPTIONS,
+  type CreatedAgent,
+  type Tool,
 } from '../../api/agentBuilder';
 import { Loading, ErrorMessage } from '../../components/shared/StateMessage';
-import { Pill } from '../../components/shared/Pill';
 import { useToast } from '../../components/shared/Toast';
+import type { AgentFormState } from './index';
 
-export function ChatPanel({ sessionId, onAgentCreated }: { sessionId: string; onAgentCreated: (agentId: string) => void }) {
-  const { data: session, isLoading, isError } = useAgentBuilderSession(sessionId);
-  const sendMessage = useSendAgentBuilderMessage(sessionId);
-  const toggleSelection = useToggleSelection(sessionId);
+const fieldStyle: React.CSSProperties = {
+  width: '100%',
+  border: '1px solid var(--border-strong)',
+  borderRadius: 10,
+  padding: '10px 14px',
+  fontSize: 13.5,
+  fontFamily: 'inherit',
+  outline: 'none',
+  color: 'var(--ink)',
+  background: '#fff',
+};
+
+const categoryPillTone: Record<string, string> = {
+  Finance: 'indigo',
+  Data: 'teal',
+  Output: 'amber',
+  Ops: 'red',
+  Research: 'green',
+};
+
+function toolTone(category: string) {
+  return categoryPillTone[category] ?? 'gray';
+}
+
+export function ChatPanel({
+  form,
+  onFormChange,
+  onAgentCreated,
+}: {
+  form: AgentFormState;
+  onFormChange: (updater: AgentFormState | ((prev: AgentFormState) => AgentFormState)) => void;
+  onAgentCreated: (agent: CreatedAgent) => void;
+}) {
+  const { data: tools, isLoading: toolsLoading, isError: toolsError } = useTools();
   const createAgent = useCreateAgent();
   const { showToast } = useToast();
-  const [draft, setDraft] = useState('');
-  const [creating, setCreating] = useState(false);
-  const [created, setCreated] = useState(false);
 
-  const handleSend = () => {
-    const text = draft.trim();
-    if (!text) return;
-    setDraft('');
-    sendMessage.mutate(text);
+  const [assistPrompt, setAssistPrompt] = useState('');
+  const [assisting, setAssisting] = useState(false);
+  const [created, setCreated] = useState<CreatedAgent | null>(null);
+  const defaultsApplied = useRef(false);
+
+  useEffect(() => {
+    if (tools && !defaultsApplied.current) {
+      defaultsApplied.current = true;
+      const defaults = tools.filter((t) => t.is_default).map((t) => t.name);
+      onFormChange((prev) => (prev.toolNames.length > 0 ? prev : { ...prev, toolNames: defaults }));
+    }
+  }, [tools, onFormChange]);
+
+  const set = <K extends keyof AgentFormState>(key: K, value: AgentFormState[K]) => {
+    onFormChange((prev) => ({ ...prev, [key]: value }));
   };
 
-  const handleCreate = () => {
-    setCreating(true);
-    createAgent.mutate(sessionId, {
-      onSuccess: (agent) => {
-        setCreating(false);
-        setCreated(true);
-        onAgentCreated(agent.agentId);
-        showToast(`${agent.name} is live — first run queued`);
+  const toggleTool = (name: string) => {
+    onFormChange((prev) => ({
+      ...prev,
+      toolNames: prev.toolNames.includes(name)
+        ? prev.toolNames.filter((n) => n !== name)
+        : [...prev.toolNames, name],
+    }));
+  };
+
+  const handleAssist = async () => {
+    const prompt = assistPrompt.trim();
+    if (!prompt) return;
+    setAssisting(true);
+    const text = await describeAgentFocus(prompt);
+    setAssisting(false);
+    if (text) {
+      set('focusArea', text);
+    }
+  };
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!form.name.trim() || !form.focusArea.trim() || createAgent.isPending) return;
+
+    createAgent.mutate(
+      {
+        name: form.name.trim(),
+        focus_area: form.focusArea.trim(),
+        category: form.category,
+        max_turns: form.maxTurns,
+        model: form.model,
+        tool_names: form.toolNames,
+        is_active: true,
       },
-      onError: () => setCreating(false),
-    });
+      {
+        onSuccess: (agent) => {
+          setCreated(agent);
+          onAgentCreated(agent);
+          showToast(`${agent.name} is live`);
+        },
+      },
+    );
   };
 
   return (
-    <div className="card chat">
+    <form className="card chat" onSubmit={handleSubmit}>
       <div className="chat-head">
         <div className="logo-mark" style={{ width: 26, height: 26, fontSize: 12, borderRadius: 7 }}>R</div>
-        <div style={{ fontWeight: 700, fontSize: 13.5 }}>Agent Builder</div>
-        {session?.detectedTemplate && (
-          <span className="pill indigo" style={{ marginLeft: 'auto' }}>{session.detectedTemplate}</span>
-        )}
+        <div style={{ fontWeight: 700, fontSize: 13.5 }}>New agent</div>
       </div>
+
       <div className="chat-body">
-        {isLoading && <Loading label="Starting session…" />}
-        {isError && <ErrorMessage message="Couldn't reach the agent builder." />}
-        {session?.messages.map((m) => (
-          <div className={`msg ${m.role}`} key={m.id}>
-            {m.stepLabel && <div className="mini">{m.stepLabel}</div>}
-            {m.text}
-            {m.choices && (
-              <div className="choice-grid">
-                {m.choices.map((c) => (
-                  <div
-                    key={c.id}
-                    className={`choice${c.selected ? ' on' : ''}`}
-                    onClick={() =>
-                      toggleSelection.mutate({ messageId: m.id, choiceId: c.id, selected: !c.selected })
-                    }
-                  >
-                    <span className="box">{c.selected ? '✓' : ''}</span>
-                    {c.label}
-                  </div>
-                ))}
-              </div>
-            )}
-            {m.plan && (
-              <>
-                <div className="plan">
-                  <div className="p-head">
-                    <span>{m.plan.name}</span>
-                    <Pill tone="green">est. run {m.plan.estRuntime}</Pill>
-                  </div>
-                  {m.plan.steps.map((s) => (
-                    <div className="step" key={s.n}>
-                      <span className="n">{s.n}</span>
-                      {s.text}
-                    </div>
-                  ))}
-                </div>
-                <div style={{ marginTop: 12, display: 'flex', gap: 10 }}>
-                  <button className="btn primary" disabled={creating || created} onClick={handleCreate}>
-                    {created ? '✓ Agent created' : creating ? 'Building agent…' : 'Create agent'}
-                  </button>
-                  <button className="btn ghost">Refine plan</button>
-                </div>
-              </>
-            )}
+        <div>
+          <div className="mini" style={{ marginBottom: 6 }}>Agent name</div>
+          <input
+            style={fieldStyle}
+            placeholder="e.g. Cashflow Agent"
+            value={form.name}
+            onChange={(e) => set('name', e.target.value)}
+            required
+          />
+        </div>
+
+        <div>
+          <div className="mini" style={{ marginBottom: 6 }}>Describe what you want (optional)</div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <input
+              style={fieldStyle}
+              placeholder="e.g. Track working capital and flag liquidity risk weekly"
+              value={assistPrompt}
+              onChange={(e) => setAssistPrompt(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleAssist();
+                }
+              }}
+            />
+            <button type="button" className="btn ghost" onClick={handleAssist} disabled={assisting || !assistPrompt.trim()}>
+              {assisting ? 'Thinking…' : 'Generate'}
+            </button>
           </div>
-        ))}
+        </div>
+
+        <div>
+          <div className="mini" style={{ marginBottom: 6 }}>Focus area</div>
+          <textarea
+            style={{ ...fieldStyle, minHeight: 90, resize: 'vertical' }}
+            placeholder="What this agent does — the job it's accountable for."
+            value={form.focusArea}
+            onChange={(e) => set('focusArea', e.target.value)}
+            required
+          />
+        </div>
+
+        <div style={{ display: 'flex', gap: 14 }}>
+          <div style={{ flex: 1 }}>
+            <div className="mini" style={{ marginBottom: 6 }}>Category</div>
+            <select style={fieldStyle} value={form.category} onChange={(e) => set('category', e.target.value)}>
+              {CATEGORY_OPTIONS.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+          </div>
+          <div style={{ flex: 1 }}>
+            <div className="mini" style={{ marginBottom: 6 }}>Model</div>
+            <select style={fieldStyle} value={form.model} onChange={(e) => set('model', e.target.value)}>
+              {MODEL_OPTIONS.map((m) => (
+                <option key={m} value={m}>{m}</option>
+              ))}
+            </select>
+          </div>
+          <div style={{ width: 120 }}>
+            <div className="mini" style={{ marginBottom: 6 }}>Max turns</div>
+            <input
+              type="number"
+              min={1}
+              max={50}
+              style={fieldStyle}
+              value={form.maxTurns}
+              onChange={(e) => set('maxTurns', Number(e.target.value) || 1)}
+            />
+          </div>
+        </div>
+
+        <div>
+          <div className="mini" style={{ marginBottom: 6 }}>Tools</div>
+          {toolsLoading && <Loading label="Loading tools…" />}
+          {toolsError && <ErrorMessage message="Couldn't load tools." />}
+          {tools && (
+            <div style={{ border: '1px solid var(--border)', borderRadius: 12, overflow: 'hidden' }}>
+              {tools.map((tool: Tool) => (
+                <label
+                  key={tool.id}
+                  className="pv-row"
+                  style={{ alignItems: 'flex-start', gap: 12, cursor: 'pointer' }}
+                >
+                  <span style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+                    <input
+                      type="checkbox"
+                      checked={form.toolNames.includes(tool.name)}
+                      onChange={() => toggleTool(tool.name)}
+                      style={{ marginTop: 3 }}
+                    />
+                    <span>
+                      <div style={{ fontWeight: 600, fontSize: 12.5 }}>{tool.name}</div>
+                      <div style={{ color: 'var(--ink-3)', fontSize: 11.5, marginTop: 2 }}>{tool.description}</div>
+                    </span>
+                  </span>
+                  <span className={`pill ${toolTone(tool.category)}`}>{tool.category}</span>
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
+
       <div className="chat-input">
-        <input
-          placeholder="Reply or refine — e.g. 'add a Saudi market comparison'"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-        />
-        <button className="btn primary" onClick={handleSend} disabled={sendMessage.isPending}>
-          Send
+        <button
+          type="submit"
+          className="btn primary"
+          disabled={createAgent.isPending || !!created || !form.name.trim() || !form.focusArea.trim()}
+        >
+          {created ? '✓ Agent created' : createAgent.isPending ? 'Creating agent…' : 'Create agent'}
         </button>
+        {createAgent.isError && <ErrorMessage message="Couldn't create the agent. Try again." />}
       </div>
-    </div>
+    </form>
   );
 }
