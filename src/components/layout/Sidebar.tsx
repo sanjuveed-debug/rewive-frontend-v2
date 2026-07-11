@@ -79,6 +79,16 @@ export function Sidebar() {
           </svg>
           Outcomes
         </NavLink>
+        <div className="nav-label">Configure</div>
+        <NavLink to="/connections" className={navClass}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="6" cy="6" r="2.5" />
+            <circle cx="18" cy="18" r="2.5" />
+            <path d="M8 6h8a4 4 0 0 1 4 4v0" />
+            <path d="M16 18H8a4 4 0 0 1-4-4v0" />
+          </svg>
+          Connections
+        </NavLink>
       </nav>
       <div className="side-foot" style={{ cursor: 'pointer' }} onClick={handleLogout} title="Sign out">
         <Avatar initials={user ? initialsFor(user.name) : 'U'} background="#4F46E5" />

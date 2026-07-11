@@ -6,6 +6,7 @@ const titles: Record<string, string> = {
   '/runs': 'Runs & Actions',
   '/decisions': 'Decision Ledger',
   '/people': 'People & Agents',
+  '/connections': 'Connections',
 };
 
 function titleFor(pathname: string) {

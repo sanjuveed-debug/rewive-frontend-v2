@@ -10,6 +10,7 @@ import { RunsScreen } from './screens/Runs';
 import { DecisionsScreen } from './screens/Decisions';
 import { PeopleScreen } from './screens/People';
 import { OutcomesScreen } from './screens/Outcomes';
+import { ConnectionsScreen } from './screens/Connections';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -33,6 +34,7 @@ function App() {
                 <Route path="people" element={<PeopleScreen />} />
                 <Route path="outcomes" element={<Navigate to="/outcomes/latest" replace />} />
                 <Route path="outcomes/:runId" element={<OutcomesScreen />} />
+                <Route path="connections" element={<ConnectionsScreen />} />
               </Route>
             </Route>
           </Routes>
